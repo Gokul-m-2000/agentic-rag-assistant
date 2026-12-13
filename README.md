@@ -86,55 +86,119 @@ The objective of this phase was to understand what LangChain abstracts compared 
 
 ## Phase 4 — Production-Oriented RAG Backend
 
-Phase 4 evolves the RAG system from a local application into a modular backend architecture designed for persistent, multi-user document retrieval.
+Phase 4 evolves the RAG system into a modular, multi-user backend application with persistent document storage, vector retrieval, and conversation management.
 
-### Features
+The focus is on building a maintainable backend architecture with clear separation between API endpoints, business logic, database operations, and infrastructure.
 
+### Implemented Features
+
+**API and Application Layer**
 - FastAPI REST API
-- Request validation using Pydantic
-- Response models
-- Application lifespan management
-- Startup initialization of the RAG pipeline
-- Health endpoint
-- Rebuild-index endpoint
-- API-key authentication
-- Request ID generation and request-level logging
-- Centralized exception handling
-- Rate limiting using SlowAPI
-- Separation of API, services, database, configuration, and infrastructure concerns
+- Request validation and response models using Pydantic
 - Automatic Swagger/OpenAPI documentation
-- PostgreSQL database integration
+- Health-check endpoint
+- Centralized exception handling
+- Request ID generation and request-level logging
+- Application-wide logging configuration
+
+**Authentication and Reliability**
+- API-key authentication
+- API keys stored as SHA-256 hashes rather than plaintext
+- User identification and ownership-based resource access
+- Rate limiting using SlowAPI
+- Database session management through FastAPI dependencies
+
+**Database and Persistence**
+- PostgreSQL integration
 - SQLAlchemy ORM
 - Alembic database migrations
 - pgvector for vector storage and similarity search
-- User, document, and document-chunk persistence
-- Shared embedding service
-- Document splitting and embedding pipeline
+- Persistent users, documents, document chunks, conversations, and messages
+- Foreign-key relationships and cascade-delete behavior
+- Unique constraint on stored API-key hashes
+
+**Document Management and Ingestion**
+- TXT, Markdown, and PDF document loading
+- Document upload with file-type and size validation
+- Local file storage using generated storage keys
+- Recursive text splitting with configurable chunk size and overlap
+- Embedding generation using Gemini
+- Document and chunk persistence in PostgreSQL
+- Document listing with pagination
+- Ownership-checked document retrieval and deletion
+- Transaction rollback and error handling during ingestion
+
+**Retrieval and RAG**
 - PostgreSQL-backed dense vector retrieval
-- User-isolated retrieval using database-level filtering
-- Cosine-distance similarity search
-- Transaction rollback and ingestion error handling
+- Gemini query embeddings
+- Cosine-distance similarity search using pgvector
+- User-isolated retrieval through database-level filtering
+- Context construction from retrieved document chunks
+- Context-grounded answer generation using Gemini
+- Fallback response when usable retrieval context is unavailable
+
+**Conversation Management**
+- Persistent conversation creation and listing
+- Ownership-checked conversation retrieval
+- Persistent user, assistant, and system messages
+- Paginated conversation message retrieval
+- Conversation timestamp updates when new messages are added
+
+**Testing**
+- Initial unit tests for RAG orchestration
+- Tests covering empty retrieval results, empty context, embedding failures, retrieval failures, and successful answer generation
 
 ### Current Architecture
 
 ```text
-FastAPI
-    |
-    +-- Authentication / Request Validation
-    |
-    +-- Document & Query Services
-    |
-    +-- PostgreSQL + pgvector
-    |       |
-    |       +-- Users
-    |       +-- Documents
-    |       +-- Document Chunks
-    |       +-- Embeddings
-    |
-    +-- Dense Vector Retrieval
-    |
-    +-- RAG Generation
+Client
+  |
+  v
+FastAPI Application
+  |
+  +-- API Key Authentication
+  |
+  +-- Request Validation / Request ID Middleware
+  |
+  +-- API Endpoints
+  |     |
+  |     +-- Document Management
+  |     +-- Document Upload / Ingestion
+  |     +-- RAG Question Answering
+  |     +-- Conversation Management
+  |     +-- Message Management
+  |
+  +-- Service Layer
+  |     |
+  |     +-- Document Loading and Ingestion
+  |     +-- Document Management
+  |     +-- RAG Orchestration
+  |     +-- Conversation Services
+  |
+  +-- Repository Layer
+  |
+  +-- PostgreSQL + pgvector
+        |
+        +-- Users
+        +-- Documents
+        +-- Document Chunks and Embeddings
+        +-- Conversations
+        +-- Messages
+
+RAG Retrieval Flow
+  |
+  +-- Embed User Query (Gemini)
+  |
+  +-- PostgreSQL / pgvector
+  |     |
+  |     +-- User-Isolated Dense Retrieval
+  |
+  +-- Retrieved Context
+  |
+  +-- Gemini Answer Generation
 ```
+
+**Current implementation note:** Document ingestion currently runs synchronously, and uploaded originals are stored locally. Background workers, cloud object storage, hybrid retrieval, and agentic execution are planned improvements rather than implemented capabilities.
 
 # Technologies Used
 
@@ -150,10 +214,11 @@ FastAPI
 - pgvector
 - SQLAlchemy
 - Alembic
-- Wikipedia API
+- Psycopg
+- SlowAPI
+- Pytest
 - python-dotenv
-
----
+- Wikipedia API
 
 # Running the Repository
 
@@ -180,9 +245,15 @@ pip install -r requirements.txt
 Create a `.env` file in the repository root.
 
 ```text
-GEMINI_API_KEY=your_api_key_here
+# Phase 1–3, if required by their configurations
+GEMINI_API_KEY=your_gemini_api_key
+
+# Phase 4
+GOOGLE_API_KEY=your_google_api_key
 DATABASE_URL=postgresql+psycopg://username:password@localhost:5432/ai_assistant
 ```
+
+Do not commit the `.env` file. It contains credentials and local configuration.
 
 # Running Phase 1
 
@@ -275,48 +346,102 @@ Navigate to the Phase 4 directory.
 cd phase_4
 ```
 
+## 1. Configure PostgreSQL
+
 Make sure PostgreSQL is running and the `ai_assistant` database has been created.
 
-Apply the database migrations:
+Ensure the pgvector extension is installed and available in the database.
 
-```bash
-alembic upgrade head
+## 2. Configure Environment Variables
+
+Create a `.env` file in the repository root (the same directory as `README.md`).
+
+```text
+GOOGLE_API_KEY=your_google_api_key
+DATABASE_URL=postgresql+psycopg://username:password@localhost:5432/ai_assistant
 ```
 
-Start the FastAPI server:
+Replace the example values with your actual credentials.
+
+Do not commit the `.env` file.
+
+## 3. Create and Activate a Virtual Environment
+
+You should be in the `phase_4` directory at this point. Navigate to the repository root:
 
 ```bash
-uvicorn main:app --reload
+cd ..
 ```
 
-FastAPI automatically generates interactive API documentation.
+Create the virtual environment:
 
-Open:
+```bash
+python -m venv venv
+```
+
+Activate it in Windows Git Bash:
+
+```bash
+source venv/Scripts/activate
+```
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+Navigate back to the Phase 4 directory:
+
+```bash
+cd phase_4
+```
+```
+
+## 4. Apply Database Migrations
+
+From the `phase_4` directory:
+
+```bash
+python -m alembic upgrade head
+```
+
+## 5. Start the FastAPI Application
+
+```bash
+python -m uvicorn main:app --reload
+```
+
+## 6. Open API Documentation
+
+Visit:
 
 ```text
 http://127.0.0.1:8000/docs
 ```
----
+
+FastAPI automatically generates interactive Swagger documentation for the available endpoints.
 
 # Generated Files
 
-The following files are generated during execution and are intentionally excluded from version control.
+The following files and directories are generated during execution and are intentionally excluded from version control.
 
 ### Phase 2
 
-- data/embeddings.json
-- evaluation/run_results.json
-- evaluation/eval_results.json
-- evaluation/eval_log.txt
+- `data/embeddings.json`
+- `evaluation/run_results.json`
+- `evaluation/eval_results.json`
+- `evaluation/eval_log.txt`
 
 ### Phase 3
 
-- vector_store/
+- `vector_store/`
 
 ### Phase 4
 
-- logs/
----
+- `logs/`
+- `data/`
+- `uploads/`
 
 # Engineering Decisions
 
@@ -335,54 +460,69 @@ Some implementation choices were made intentionally for learning purposes.
 
 ### Completed
 
+**Earlier Phases**
 - Gemini API integration
 - Manual RAG implementation
-- Tool routing
-- Evaluation pipeline
+- Manual tool routing
+- LLM-as-a-Judge evaluation pipeline
 - LangChain migration
-- FastAPI backend
-- Application lifespan management
-- Logging and request tracing
+- FAISS vector store integration
+
+**Phase 4**
+- FastAPI backend and API documentation
+- Pydantic request validation and response models
+- Application logging and request ID middleware
 - Centralized exception handling
-- API-key authentication
-- Rate limiting
-- PostgreSQL database foundation
+- API-key authentication and hashed key storage
+- SlowAPI rate limiting
+- PostgreSQL integration
 - SQLAlchemy ORM integration
 - Alembic database migrations
 - pgvector integration
-- User, document, and document-chunk models
-- Document repository layer
-- Shared embedding service
+- User, document, and document-chunk persistence
+- Document loading for TXT, Markdown, and PDF
+- Document upload and validation
+- Document listing, retrieval, and deletion
+- Gemini embedding integration
 - Document splitting and embedding pipeline
-- Dense vector retrieval
+- PostgreSQL-backed dense vector retrieval
 - User-isolated retrieval
 - Cosine-distance similarity search
-- Transaction rollback and ingestion error handling
+- Context construction and Gemini answer generation
+- RAG fallback handling
+- Conversation and message persistence APIs
+- Conversation ownership checks and pagination
+- Initial RAG orchestration unit tests
 
 ### Currently Building
 
-- Integration of PostgreSQL-backed retrieval into the main RAG pipeline
 - Measurable RAG evaluation baseline
-- Persistent document ingestion workflow
-- Persistent conversations
+- Retrieval quality improvements and evaluation-driven tuning
+- Improved ingestion reliability and document-processing workflow
 
 ### Future Improvements
 
-- Hybrid semantic + keyword retrieval
+**Retrieval and RAG**
+- Hybrid semantic and keyword retrieval
 - Reranking
 - Query rewriting where evaluation justifies it
+- Retrieval thresholds and improved relevance filtering
+- Advanced chunking strategies
+- RAG evaluation using metrics and test datasets
+
+**Infrastructure and Reliability**
 - Object storage for original documents
 - Background document processing
 - Redis-backed rate limiting, caching, and job infrastructure
+- Retry mechanisms and failure recovery
+- Docker deployment
+
+**Agentic Capabilities**
 - LangGraph agentic layer
 - RAG, SQL, and web tool routing
 - Multi-step agent execution
 - Agent state and persistence
 - Agent evaluation and observability
-- Docker deployment
----
-
-
 
 # Acknowledgements
 
