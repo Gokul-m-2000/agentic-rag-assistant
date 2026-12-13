@@ -54,3 +54,8 @@ testing_phase4/
 phase_4/settings_test.py
 phase_4/tes_logging.py
 phase_4/test_context.py
+
+
+# Phase 4 uploaded documents and runtime files
+phase_4/data/
+phase_4/uploads/

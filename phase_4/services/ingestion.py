@@ -101,7 +101,7 @@ def ingest_document(session : Session,
                     storage_key: str,
                     file_size: int,
                     documents: list[Document],
-                  ) -> None :
+                  ) -> dict :
     try:
 
 
@@ -130,9 +130,14 @@ def ingest_document(session : Session,
                         chunk['embedding'],
                         chunk['metadata'],
             )
-
+        document_obj.status="READY"
         session.commit()
-
+        return {
+        "document_id": document_obj.id,
+        "filename": document_obj.filename,
+        "status": document_obj.status,
+        "chunk_count": len(mapped_chunks),
+        }
 
     except Exception:
         session.rollback()

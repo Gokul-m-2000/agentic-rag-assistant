@@ -1,6 +1,6 @@
 from datetime import datetime,timezone
 from sqlalchemy import DateTime,String,ForeignKey,Text
-from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column
+from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column,relationship
 from sqlalchemy.dialects.postgresql import JSONB
 from pgvector.sqlalchemy import Vector
 
@@ -12,7 +12,7 @@ class Base(DeclarativeBase):
 class User(Base):
     __tablename__="users"
     id: Mapped[int] = mapped_column (primary_key  =True)
-    api_key_hash: Mapped[str] = mapped_column (String(255),nullable = False)
+    api_key_hash: Mapped[str] = mapped_column (String(255),unique=True,nullable = False)
     created_at: Mapped[datetime] = mapped_column   (
         DateTime (timezone = True),
         default = lambda : datetime.now (timezone.utc),
@@ -43,7 +43,11 @@ class Document(Base):
         default = lambda : datetime.now (timezone.utc),
         onupdate = lambda : datetime.now (timezone.utc),
         nullable = False,)
-
+    chunks: Mapped[list["DocumentChunk"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True
+    )
 
 
 class DocumentChunk(Base):
@@ -54,7 +58,7 @@ class DocumentChunk(Base):
     )
 
     document_id : Mapped[int] = mapped_column(
-        ForeignKey("documents.id"),
+        ForeignKey("documents.id",ondelete="CASCADE"),
         nullable=False,
     )
 
@@ -86,4 +90,73 @@ class DocumentChunk(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    document: Mapped["Document"] = relationship(
+        back_populates="chunks",)
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    title: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+        default="New conversation",
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+    )
+
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+    conversation: Mapped["Conversation"] = relationship(
+        back_populates="messages",
     )

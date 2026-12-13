@@ -70,7 +70,6 @@ def configure_logging():
     third_party_loggers = {
     "httpx": logging.WARNING,
     "httpcore": logging.WARNING,
-    "faiss.loader": logging.WARNING,
     "google_genai.models": logging.WARNING,
     }
 
